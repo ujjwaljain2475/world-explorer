@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" data-source="bundled">
+<head>
+<meta charset="utf-8">
+<title>World explorer</title>
+<meta name="claude:search" content="Interactive 3D globe of the real Earth, similar to Google Earth. Spin the planet, zoom in, tilt over real mountain ranges, search cities and countries, watch day, night and city lights move across the globe, measure distances and read ground heights. Satellite imagery fills the screen with white map controls on top.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:light;--paper:#fff;--ink:#0d1b22;--soft:#53636c;--line:#d9e0e3;--wash:#eef2f3;--pin:#d0341c;--gap:12px;--foot:92px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#04070d;color:var(--ink);font:16px/1.4 Overpass,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--pin);outline-offset:2px}
+h1,h2,p{margin:0}
+[hidden]{display:none!important}
+#stars,#map{position:absolute;inset:0;width:100%;height:100%}
+#map{background:none}
+.sheet{background:var(--paper);border-radius:10px;box-shadow:0 2px 14px rgb(0 0 0/.35)}
+
+#boot{position:absolute;inset:0;display:grid;place-content:center;gap:6px;text-align:center;color:#fff;padding:24px;pointer-events:none;transition:opacity .6s}
+#boot h1{font-size:clamp(32px,7vw,52px);line-height:1.05;font-weight:700}
+#boot p{color:#c3d0d8;max-width:44ch}
+#boot.done{opacity:0}
+
+#search{position:absolute;top:var(--gap);left:var(--gap);width:min(380px,calc(100% - 24px));z-index:3}
+#search .row{display:flex;align-items:center;gap:8px;padding-left:14px}
+#search svg{flex:none;color:var(--soft)}
+#q{flex:1;height:48px;border:0;background:none;outline:0;padding-top:3px}
+#search:focus-within .row{outline:3px solid var(--pin);border-radius:10px}
+#q::placeholder{color:var(--soft)}
+#q::-webkit-search-cancel-button{display:none}
+#clear{width:44px;height:48px;color:var(--soft)}
+#hits{list-style:none;margin:0;padding:0 0 6px;border-top:1px solid var(--line);max-height:min(50vh,380px);overflow:auto}
+#hits button{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:100%;min-height:44px;padding:8px 14px;text-align:left}
+#hits button:hover,#hits .on button{background:var(--wash)}
+#hits small{color:var(--soft);font-size:14px;text-align:right}
+#hits .note{padding:10px 14px;color:var(--soft);font-size:15px}
+
+#tools{position:absolute;right:var(--gap);bottom:var(--foot);display:grid;gap:8px;z-index:2}
+#tools div{display:grid;overflow:hidden}
+#tools button{width:46px;height:46px;display:grid;place-items:center}
+#tools button+button{border-top:1px solid var(--line)}
+#tools button:hover{background:var(--wash)}
+#tools button[aria-pressed=true],#tools button[aria-expanded=true]{background:var(--ink);color:#fff}
+#tools b{font-size:15px;padding-top:3px}
+
+#panel,#card{position:absolute;z-index:2;padding:16px}
+#panel{right:70px;bottom:var(--foot);width:min(290px,calc(100% - 94px));max-height:calc(100% - var(--foot) - 80px);overflow:auto}
+h2{font-size:18px;line-height:1.2}
+#panel label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+#panel label+label{border-top:1px solid var(--line)}
+#panel .slide{display:block;padding:10px 0 6px;border-top:1px solid var(--line)}
+#panel .slide span{display:flex;justify-content:space-between;gap:8px}
+#panel .slide span b{font-weight:600}
+#panel input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--pin)}
+#panel input[type=checkbox]{appearance:none;flex:none;width:44px;height:26px;border-radius:13px;background:#a9b6bc;position:relative;margin:0;cursor:pointer;transition:background .15s}
+#panel input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+#panel input[type=checkbox]:checked{background:var(--ink)}
+#panel input[type=checkbox]:checked::after{left:21px}
+.text{color:var(--pin);font-weight:600;min-height:44px}
+
+#card{left:var(--gap);bottom:var(--foot);width:min(340px,calc(100% - 82px))}
+#card .top{display:flex;justify-content:space-between;align-items:start;gap:8px}
+#card .x{width:44px;height:44px;margin:-12px -12px 0 0;display:grid;place-items:center;flex:none}
+#card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:8px 0 4px}
+#card dt{color:var(--soft)}
+#card dd{margin:0;overflow-wrap:break-word;font-weight:600;text-align:right}
+#card .acts{display:flex;gap:18px;flex-wrap:wrap}
+#card .big{font-size:32px;line-height:1.1;font-weight:700;margin:6px 0}
+
+#foot{position:absolute;left:0;right:0;bottom:0;z-index:1;padding-top:26px;background:linear-gradient(transparent,rgb(2 6 12/.72) 55%);color:#fff;pointer-events:none}
+#foot>*{pointer-events:auto}
+#places{display:flex;gap:8px;overflow-x:auto;padding:4px var(--gap) 8px;scrollbar-width:none}
+#places::-webkit-scrollbar{display:none}
+#places button{flex:none;height:44px;padding:3px 16px 0;border-radius:22px;background:rgb(255 255 255/.94);color:var(--ink);font-weight:600}
+#places button:hover{background:#fff}
+#places button.on{background:var(--pin);color:#fff}
+#read{display:flex;justify-content:space-between;gap:4px 18px;padding:0 var(--gap) 6px;font-size:13px;color:#e4ecf0}
+#read span{white-space:nowrap}
+#pos{flex:none}
+#credit{overflow:hidden;text-overflow:ellipsis}
+#credit a{color:inherit}
+.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{display:none}
+@media(max-width:620px){#read{display:block}#read span{display:block}#credit{white-space:normal!important}}
+@media(max-height:560px){#tools{grid-auto-flow:column;align-items:end}#panel{right:var(--gap);bottom:calc(var(--foot) + 150px);max-height:none;top:72px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<div id="map" role="application" aria-label="3D map of the Earth"></div>
+
+<div id="boot"><h1>World explorer</h1><p id="bootmsg" role="status">Loading the Earth…</p></div>
+
+<form id="search" class="sheet" role="search" autocomplete="off">
+  <div class="row">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
+    <input id="q" type="search" placeholder="City, country or 27.98, 86.92" aria-label="Search the world" role="combobox" aria-expanded="false" aria-controls="hits">
+    <button id="clear" type="button" aria-label="Clear search" hidden><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m3 3 10 10M13 3 3 13"/></svg></button>
+  </div>
+  <ul id="hits" hidden></ul>
+</form>
+
+<div id="tools">
+  <div class="sheet">
+    <button id="bLayers" aria-expanded="false" aria-label="Layers and light" title="Layers and light"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m11 3 8 4.5-8 4.5-8-4.5zM3 11.5l8 4.5 8-4.5"/></svg></button>
+    <button id="bMeasure" aria-pressed="false" aria-label="Measure distance" title="Measure distance"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 14.5 12-12 5 5-12 12zM6 11l2 2M9 8l3 3M12 5l2 2"/></svg></button>
+    <button id="bHere" aria-label="Go to my location" title="Go to my location" hidden><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><circle cx="11" cy="11" r="1.5" fill="currentColor"/><path d="M11 1.5V5M11 17v3.5M1.5 11H5M17 11h3.5"/></svg></button>
+  </div>
+  <div class="sheet">
+    <button id="bNorth" aria-label="Face north" title="Face north"><svg id="needle" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2l4 10H8z" fill="#d0341c"/><path d="M12 22 8 12h8z" fill="#8b9aa2"/></svg></button>
+    <button id="bTilt" aria-pressed="false" aria-label="Tilt the view" title="Tilt the view"><b>3D</b></button>
+    <button id="bOrbit" aria-pressed="false" aria-label="Circle around this spot" title="Circle around this spot"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.5 8.500A8 8 0 1 0 19 11M19 4v4.500h-4.500"/></svg></button>
+  </div>
+  <div class="sheet">
+    <button id="bIn" aria-label="Zoom in" title="Zoom in"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 3v14M3 10h14"/></svg></button>
+    <button id="bOut" aria-label="Zoom out" title="Zoom out"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 10h14"/></svg></button>
+  </div>
+</div>
+
+<section id="panel" class="sheet" aria-label="Layers and light" hidden>
+  <h2>Layers and light</h2>
+  <label for="lLabels">Place names<input id="lLabels" type="checkbox" checked></label>
+  <label for="lBorders">Borders<input id="lBorders" type="checkbox" checked></label>
+  <label for="lBuildings" id="rowBuildings">3D buildings<input id="lBuildings" type="checkbox" checked></label>
+  <label for="lRoads" id="rowRoads">Roads<input id="lRoads" type="checkbox" checked></label>
+  <label for="lNight">Day and night<input id="lNight" type="checkbox" checked></label>
+  <div class="slide" id="rowTime"><span><label for="time" style="min-height:0">Time of day</label><b id="timeOut"></b></span><input id="time" type="range" min="-720" max="720" step="10" value="0"><button id="now" class="text" type="button">Back to now</button></div>
+  <div class="slide"><span><label for="exag" style="min-height:0">Mountain height</label><b id="exagOut"></b></span><input id="exag" type="range" min="1" max="4" step="0.1" value="1.5"></div>
+</section>
+
+<section id="card" class="sheet" aria-live="polite" hidden></section>
+
+<div id="foot">
+  <nav id="places" aria-label="Places to visit"></nav>
+  <div id="read"><span id="pos"></span><span id="credit"></span></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
